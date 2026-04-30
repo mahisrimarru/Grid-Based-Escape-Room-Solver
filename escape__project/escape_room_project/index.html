@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Escape Room Puzzle Solver</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:          #1a1f3a;
+    --panel:       #f5f3ee;
+    --panel-light: #e8e4dc;
+    --cell-free:   #b8c0d8;
+    --cell-wall:   #2d3360;
+    --accent:      #5b5ff0;
+    --accent2:     #00d4aa;
+    --text:        #1a1f3a;
+    --text-sub:    #5a5f80;
+    --text-dim:    #8890b0;
+    --border:      rgba(0,0,0,0.08);
+    --radius-lg:   16px;
+    --radius-md:   10px;
+    --radius-sm:   6px;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ─── Layout ─── */
+  .app {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    padding: 24px;
+    min-height: 100vh;
+  }
+
+  /* ─── Left Panel ─── */
+  .left-panel {
+    width: 240px;
+    height: 300px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .panel-card {
+    background: var(--panel);
+    border-radius: var(--radius-lg);
+    padding: 18px;
+    border: 1px solid var(--border);
+  }
+
+  .section-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: #1a1f3a;
+    text-transform: uppercase;
+    margin-bottom: 14px;
+  }
+
+  /* ─── Toggle switches ─── */
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .toggle-row:last-child { margin-bottom: 0; }
+
+  .toggle {
+    position: relative;
+    width: 38px;
+    height: 22px;
+    flex-shrink: 0;
+  }
+
+  .toggle input { display: none; }
+
+  .toggle-track {
+    position: absolute;
+    inset: 0;
+    background: var(--panel-light);
+    border-radius: 11px;
+    border: 1px solid rgba(255,255,255,0.1);
+    transition: background 0.2s;
+  }
+
+  .toggle input:checked ~ .toggle-track { background: var(--accent); }
+
+  .toggle-thumb {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 16px;
+    height: 16px;
+    background: #fff;
+    border-radius: 50%;
+    transition: transform 0.2s;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+  }
+
+  .toggle input:checked ~ .toggle-thumb { transform: translateX(16px); }
+
+  .toggle-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #1a1f3a;
+    line-height: 1.3;
+  }
+
+  .toggle-label small {
+    display: block;
+    font-size: 10px;
+    color: var(--text-sub);
+    font-weight: 400;
+  }
+
+  /* ─── Speed slider ─── */
+  .speed-label-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: #5a5f80;
+    margin-top: 10px;
+  }
+
+  input[type=range] {
+    width: 100%;
+    -webkit-appearance: none;
+    height: 4px;
+    background: #d8d4cc;
+    border-radius: 2px;
+    outline: none;
+    margin: 8px 0 4px;
+  }
+
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+    border: 2px solid #fff;
+    box-shadow: 0 0 6px rgba(91,95,240,0.5);
+  }
+
+  /* ─── Solve button ─── */
+  .solve-btn {
+    width: 100%;
+    padding: 13px;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: var(--radius-md);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    cursor: pointer;
+    text-transform: uppercase;
+    transition: opacity 0.2s, transform 0.1s;
+  }
+
+  .solve-btn:hover { opacity: 0.88; transform: translateY(-1px); }
+  .solve-btn:active { transform: translateY(0); }
+  .solve-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+  .reset-btn {
+    width: 100%;
+    padding: 9px;
+    background: transparent;
+    color: var(--text-sub);
+    border: 1px solid rgba(0,0,0,0.15);
+    border-radius: var(--radius-sm);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    letter-spacing: 0.04em;
+    transition: all 0.2s;
+  }
+
+  .reset-btn:hover { color: #1a1f3a; border-color: rgba(0,0,0,0.3); }
+
+  /* ─── Center maze ─── */
+  .maze-wrap {
+    border-radius: var(--radius-lg);
+    padding: 20px;
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+
+  #maze-grid {
+    display: inline-grid;
+    gap: 4px;
+  }
+
+  .cell {
+    width: 38px;
+    height: 38px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    transition: background 0.12s, transform 0.1s, box-shadow 0.12s;
+    user-select: none;
+    position: relative;
+  }
+
+  .cell.wall   { background: var(--cell-wall); }
+  .cell.free   { background: var(--cell-free); }
+  .cell.start  { background: var(--cell-free); }
+  .cell.exit   { background: var(--cell-free); }
+  .cell.key    { background: var(--cell-free); }
+  .cell.door   { background: var(--cell-free); }
+
+  .cell.visited-bfs  { background: #7b8fd4; }
+  .cell.visited-dfs  { background: #7bb8a8; }
+
+  .cell.current-bfs {
+    background: var(--accent);
+    transform: scale(1.12);
+    z-index: 2;
+    box-shadow: 0 0 14px rgba(91,95,240,0.7);
+  }
+
+  .cell.current-dfs {
+    background: var(--accent2);
+    transform: scale(1.12);
+    z-index: 2;
+    box-shadow: 0 0 14px rgba(0,212,170,0.7);
+  }
+
+  .cell.path-bfs {
+    background: var(--accent);
+    transform: scale(0.9);
+    box-shadow: 0 0 8px rgba(91,95,240,0.5);
+  }
+
+  .cell.path-dfs {
+    background: var(--accent2);
+    transform: scale(0.9);
+    box-shadow: 0 0 8px rgba(0,212,170,0.5);
+  }
+
+  /* progress */
+  .progress-bar-wrap {
+    width: 100%;
+    height: 3px;
+    background: var(--panel-light);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  #progress-bar {
+    height: 100%;
+    width: 0;
+    background: var(--accent);
+    border-radius: 2px;
+    transition: width 0.1s;
+  }
+
+  /* maze selector */
+  .maze-tabs {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 4px;
+  }
+
+  .maze-tab {
+    padding: 5px 12px;
+    border-radius: 20px;
+    border: 1px solid rgba(255,255,255,0.2);
+    background: transparent;
+    color: rgba(255,255,255,0.6);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-family: inherit;
+  }
+
+  .maze-tab:hover { color: #fff; border-color: rgba(255,255,255,0.4); }
+  .maze-tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  /* ─── Right Panel ─── */
+  .right-panel {
+    width: 210px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  /* Live stats */
+  .stats-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: #1a1f3a;
+    text-transform: uppercase;
+    margin-bottom: 18px;
+  }
+
+  .stat-row {
+    margin-bottom: 14px;
+  }
+
+  .stat-row:last-child { margin-bottom: 0; }
+
+  .stat-label {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: #5a5f80;
+    text-transform: uppercase;
+    margin-bottom: 2px;
+  }
+
+  .stat-val {
+    font-size: 40px;
+    font-weight: 800;
+    color: #1a1f3a;
+    line-height: 1;
+  }
+
+  /* Legend */
+  .legend-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: #1a1f3a;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+  }
+
+  .legend-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+
+  .leg-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    text-align: center;
+  }
+
+  .leg-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    flex-shrink: 0;
+  }
+
+  .leg-icon.free-type   { background: var(--cell-free); }
+  .leg-icon.bfs-vis     { background: #7b8fd4; }
+  .leg-icon.dfs-vis     { background: #7bb8a8; }
+  .leg-icon.bfs-path    { background: var(--accent); }
+  .leg-icon.dfs-path    { background: var(--accent2); }
+  .leg-icon.wall-type   { background: var(--cell-wall); }
+
+  .leg-name {
+    font-size: 9px;
+    color: #5a5f80;
+    font-weight: 500;
+    line-height: 1.2;
+  }
+
+  /* Maze tabs row within maze-wrap */
+  .maze-tabs-row {
+    display: flex;
+    gap: 6px;
+    align-self: flex-start;
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- LEFT PANEL -->
+  <div class="left-panel">
+
+    <div class="panel-card">
+      <div class="section-title">Algorithm</div>
+
+      <label class="toggle-row" onclick="selectAlgo('bfs')">
+        <div class="toggle">
+          <input type="checkbox" id="tog-bfs" checked>
+          <div class="toggle-track"></div>
+          <div class="toggle-thumb"></div>
+        </div>
+        <div class="toggle-label">
+          BFS — Breadth First
+        </div>
+      </label>
+
+      <label class="toggle-row" onclick="selectAlgo('dfs')">
+        <div class="toggle">
+          <input type="checkbox" id="tog-dfs">
+          <div class="toggle-track"></div>
+          <div class="toggle-thumb"></div>
+        </div>
+        <div class="toggle-label">
+          DFS — Depth First
+        </div>
+      </label>
+
+      <div class="section-title" style="margin-top:18px;">Playback Speed</div>
+      <input type="range" min="1" max="5" value="3" step="1" id="speed-slider" oninput="updateSpeed(this.value)">
+      <div class="speed-label-row">
+        <span>Slow</span>
+        <span>Fast</span>
+      </div>
+
+      <button class="solve-btn" style="margin-top:18px;" id="solve-btn" onclick="runSolver()">SOLVE</button>
+      <button class="reset-btn" style="margin-top:8px;" onclick="resetView()">↺ Reset</button>
+    </div>
+
+  </div>
+
+  <!-- CENTER MAZE -->
+  <div class="maze-wrap">
+    <div class="maze-tabs-row" id="maze-tabs"></div>
+    <div id="maze-grid"></div>
+    <div class="progress-bar-wrap">
+      <div id="progress-bar"></div>
+    </div>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div class="right-panel">
+
+    <div class="panel-card">
+      <div class="stats-title">Live Stats</div>
+      <div class="stat-row">
+        <div class="stat-label">Steps</div>
+        <div class="stat-val" id="st-steps">—</div>
+      </div>
+      <div class="stat-row">
+        <div class="stat-label">Visited</div>
+        <div class="stat-val" id="st-visited">—</div>
+      </div>
+    </div>
+
+    <div class="panel-card">
+      <div class="legend-title">Legend</div>
+      <div class="legend-grid">
+        <div class="leg-item">
+          <div class="leg-icon free-type">🚪</div>
+          <div class="leg-name">Start</div>
+        </div>
+        <div class="leg-item">
+          <div class="leg-icon free-type">🔑</div>
+          <div class="leg-name">Key</div>
+        </div>
+        <div class="leg-item">
+          <div class="leg-icon free-type">🔒</div>
+          <div class="leg-name">Locked Door</div>
+        </div>
+        <div class="leg-item">
+          <div class="leg-icon free-type">🏁</div>
+          <div class="leg-name">Exit</div>
+        </div>
+        <div class="leg-item">
+          <div class="leg-icon bfs-vis"></div>
+          <div class="leg-name">BFS Visited</div>
+        </div>
+        <div class="leg-item">
+          <div class="leg-icon dfs-vis"></div>
+          <div class="leg-name">DFS Visited</div>
+        </div>
+        <div class="leg-item">
+          <div class="leg-icon bfs-path"></div>
+          <div class="leg-name">BFS Final Path</div>
+        </div>
+        <div class="leg-item">
+          <div class="leg-icon dfs-path"></div>
+          <div class="leg-name">DFS Final Path</div>
+        </div>
+        <div class="leg-item">
+          <div class="leg-icon wall-type"></div>
+          <div class="leg-name">Wall</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+</div>
+
+<script>
+// ================================================================
+// DATA — output from C++ engine
+// ================================================================
+const CPP_OUTPUT = {"mazes":[{"name":"Classic","grid":["############","#S....#....#","#.###.#.##.#","#.#K#.....##","#.#.#####.##","#.#.......D#","#.#####.##.#","#.......##.#","#####.###..#","####..#.E..#","############"],"bfs":{"found":true,"steps":35,"usedKey":true,"visitedCount":81,"path":[[1,1],[2,1],[3,1],[4,1],[5,1],[6,1],[7,1],[7,2],[7,3],[7,4],[7,5],[7,6],[7,7],[6,7],[5,7],[5,6],[5,5],[5,4],[5,3],[4,3],[3,3],[4,3],[5,3],[5,4],[5,5],[5,6],[5,7],[5,8],[5,9],[5,10],[6,10],[7,10],[8,10],[9,10],[9,9],[9,8]],"visitedOrder":[[1,1],[2,1],[1,2],[3,1],[1,3],[4,1],[1,4],[5,1],[1,5],[6,1],[2,5],[7,1],[3,5],[7,2],[3,6],[7,3],[3,7],[7,4],[2,7],[3,8],[7,5],[1,7],[3,9],[8,5],[7,6],[1,8],[4,9],[9,5],[7,7],[1,9],[5,9],[9,4],[6,7],[1,10],[5,8],[5,7],[2,10],[5,6],[5,5],[5,4],[5,3],[4,3],[3,3],[4,3],[5,3],[5,4],[5,5],[5,6],[5,7],[6,7],[5,8],[7,7],[5,9],[7,6],[4,9],[5,10],[7,5],[3,9],[6,10],[8,5],[7,4],[3,8],[7,10],[9,5],[7,3],[3,7],[8,10],[9,4],[7,2],[2,7],[3,6],[9,10],[8,9],[7,1],[1,7],[3,5],[9,9],[6,1],[1,8],[2,5],[9,8]]},
+"dfs":{"found":true,"steps":59,"usedKey":true,"visitedCount":74,"path":[[1,1],[2,1],[3,1],[4,1],[5,1],[6,1],[7,1],[7,2],[7,3],[7,4],[7,5],[7,6],[7,7],[6,7],[5,7],[5,6],[5,5],[5,4],[5,3],[4,3],[3,3],[4,3],[5,3],[5,4],[5,5],[5,6],[5,7],[6,7],[7,7],[7,6],[7,5],[7,4],[7,3],[7,2],[7,1],[6,1],[5,1],[4,1],[3,1],[2,1],[1,1],[1,2],[1,3],[1,4],[1,5],[2,5],[3,5],[3,6],[3,7],[3,8],[3,9],[4,9],[5,9],[5,10],[6,10],[7,10],[8,10],[9,10],[9,9],[9,8]],"visitedOrder":[[1,1],[2,1],[3,1],[4,1],[5,1],[6,1],[7,1],[7,2],[7,3],[7,4],[7,5],[8,5],[9,5],[9,4],[7,6],[7,7],[6,7],[5,7],[5,6],[5,5],[5,4],[5,3],[4,3],[3,3],[4,3],[5,3],[5,4],[5,5],[5,6],[5,7],[6,7],[7,7],[7,6],[7,5],[8,5],[9,5],[9,4],[7,4],[7,3],[7,2],[7,1],[6,1],[5,1],[4,1],[3,1],[2,1],[1,1],[1,2],[1,3],[1,4],[1,5],[2,5],[3,5],[3,6],[3,7],[2,7],[1,7],[1,8],[1,9],[1,10],[2,10],[3,8],[3,9],[4,9],[5,9],[5,8],[5,10],[6,10],[7,10],[8,10],[9,10],[9,9],[8,9],[9,8]]}},
+{"name":"Simple","grid":["#########","#S......#","#.#####.#","#.#K..#.#","#.#.#.#.#","#...#.D.#","#####...#","#....#..#","#.##.#..#","#....#E.#","#########"],"bfs":{"found":true,"steps":15,"usedKey":false,"visitedCount":47,"path":[[1,1],[1,2],[1,3],[1,4],[1,5],[1,6],[1,7],[2,7],[3,7],[4,7],[5,7],[6,7],[7,7],[8,7],[9,7],[9,6]],"visitedOrder":[[1,1],[2,1],[1,2],[3,1],[1,3],[4,1],[1,4],[5,1],[1,5],[5,2],[1,6],[5,3],[1,7],[4,3],[2,7],[3,3],[3,7],[4,3],[3,4],[4,7],[5,3],[3,5],[5,7],[5,2],[4,5],[6,7],[5,1],[5,5],[7,7],[6,6],[4,1],[6,5],[5,6],[8,7],[7,6],[6,5],[3,1],[6,6],[5,7],[9,7],[8,6],[5,5],[2,1],[7,6],[6,7],[4,7],[9,6]]},
+"dfs":{"found":true,"steps":31,"usedKey":true,"visitedCount":32,"path":[[1,1],[2,1],[3,1],[4,1],[5,1],[5,2],[5,3],[4,3],[3,3],[4,3],[5,3],[5,2],[5,1],[4,1],[3,1],[2,1],[1,1],[1,2],[1,3],[1,4],[1,5],[1,6],[1,7],[2,7],[3,7],[4,7],[5,7],[6,7],[7,7],[8,7],[9,7],[9,6]],"visitedOrder":[[1,1],[2,1],[3,1],[4,1],[5,1],[5,2],[5,3],[4,3],[3,3],[4,3],[5,3],[5,2],[5,1],[4,1],[3,1],[2,1],[1,1],[1,2],[1,3],[1,4],[1,5],[1,6],[1,7],[2,7],[3,7],[4,7],[5,7],[6,7],[7,7],[8,7],[9,7],[9,6]]}},
+{"name":"Tricky","grid":["##############","#S...#.......#","#.##.#.#####.#","#.#..#.#K..#.#","#.#.##.#.##..#","#.#..#...#.#.#","#.####.###.#.#","#......#...#.#","######.#.###.#","#....#.#.....#","#.##.#.#####.#","#..#...#...D.#","##.#####.###.#","#..........E.#","##############"],"bfs":{"found":true,"steps":36,"usedKey":false,"visitedCount":129,"path":[[1,1],[2,1],[3,1],[4,1],[5,1],[6,1],[7,1],[7,2],[7,3],[7,4],[7,5],[7,6],[6,6],[5,6],[4,6],[3,6],[2,6],[1,6],[1,7],[1,8],[1,9],[1,10],[1,11],[1,12],[2,12],[3,12],[4,12],[5,12],[6,12],[7,12],[8,12],[9,12],[10,12],[11,12],[12,12],[13,12],[13,11]],"visitedOrder":[[1,1],[2,1],[1,2],[3,1],[1,3],[4,1],[1,4],[5,1],[2,4],[6,1],[3,4],[7,1],[3,3],[7,2],[4,3],[7,3],[5,3],[7,4],[5,4],[7,5],[7,6],[6,6],[8,6],[5,6],[9,6],[4,6],[5,7],[10,6],[3,6],[5,8],[11,6],[2,6],[4,8],[11,5],[1,6],[3,8],[11,4],[1,7],[4,8],[3,9],[10,4],[1,8],[5,8],[3,10],[9,4],[1,9],[5,7],[9,3],[1,10],[5,6],[9,2],[1,11],[4,6],[6,6],[9,1],[1,12],[3,6],[7,6],[10,1],[2,12],[2,6],[8,6],[7,5],[11,1],[3,12],[1,6],[9,6],[7,4],[11,2],[4,12],[1,7],[10,6],[7,3],[12,2],[5,12],[4,11],[1,8],[11,6],[7,2],[13,2],[6,12],[1,9],[11,5],[7,1],[13,1],[13,3],[7,12],[1,10],[11,4],[6,1],[13,4],[8,12],[1,11],[10,4],[5,1],[13,5],[9,12],[1,12],[9,4],[4,1],[13,6],[10,12],[9,11],[2,12],[9,3],[3,1],[13,7],[11,12],[9,10],[3,12],[9,2],[2,1],[13,8],[12,12],[9,9],[4,12],[9,1],[1,1],[12,8],[13,9],[13,12],[9,8],[5,12],[4,11],[10,1],[1,2],[11,8],[13,10],[13,11]]},"dfs":{"found":true,"steps":36,"usedKey":false,"visitedCount":37,"path":[[1,1],[2,1],[3,1],[4,1],[5,1],[6,1],[7,1],[7,2],[7,3],[7,4],[7,5],[7,6],[6,6],[5,6],[4,6],[3,6],[2,6],[1,6],[1,7],[1,8],[1,9],[1,10],[1,11],[1,12],[2,12],[3,12],[4,12],[5,12],[6,12],[7,12],[8,12],[9,12],[10,12],[11,12],[12,12],[13,12],[13,11]],"visitedOrder":[[1,1],[2,1],[3,1],[4,1],[5,1],[6,1],[7,1],[7,2],[7,3],[7,4],[7,5],[7,6],[6,6],[5,6],[4,6],[3,6],[2,6],[1,6],[1,7],[1,8],[1,9],[1,10],[1,11],[1,12],[2,12],[3,12],[4,12],[5,12],[6,12],[7,12],[8,12],[9,12],[10,12],[11,12],[12,12],[13,12],[13,11]]}}]};
+
+// ── State ──
+let currentMazeIdx = 0;
+let algo = 'bfs';
+let speedLevel = 3;
+let running = false;
+let animTimer = null;
+
+function getDelay() { return {1:280,2:130,3:55,4:18,5:3}[speedLevel]; }
+
+function updateSpeed(v) { speedLevel = parseInt(v); }
+
+function selectAlgo(a) {
+  algo = a;
+  document.getElementById('tog-bfs').checked = (a === 'bfs');
+  document.getElementById('tog-dfs').checked = (a === 'dfs');
+  document.getElementById('progress-bar').style.background =
+    a === 'bfs' ? 'var(--accent)' : 'var(--accent2)';
+  resetView();
+}
+
+function getMazeData() { return CPP_OUTPUT.mazes[currentMazeIdx]; }
+
+function cellClass(ch) {
+  if (ch === '#') return 'wall';
+  if (ch === 'S') return 'start';
+  if (ch === 'E') return 'exit';
+  if (ch === 'K') return 'key';
+  if (ch === 'D') return 'door';
+  return 'free';
+}
+
+function cellIcon(ch) { return {S:'🚪',E:'🏁',K:'🔑',D:'🔒'}[ch]||''; }
+
+function buildGrid() {
+  const data = getMazeData();
+  const grid = document.getElementById('maze-grid');
+  const rows = data.grid.length;
+  const cols = data.grid[0].length;
+  const cellSize = cols > 12 ? 30 : 38;
+  grid.style.gridTemplateColumns = `repeat(${cols}, ${cellSize}px)`;
+  grid.innerHTML = '';
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const ch = data.grid[r][c];
+      const div = document.createElement('div');
+      div.className = 'cell ' + cellClass(ch);
+      div.id = `cell-${r}-${c}`;
+      div.style.width = div.style.height = cellSize + 'px';
+      div.style.fontSize = cellSize > 33 ? '15px' : '12px';
+      div.style.borderRadius = cellSize > 33 ? '8px' : '6px';
+      div.textContent = cellIcon(ch);
+      grid.appendChild(div);
+    }
+  }
+}
+
+function resetView() {
+  if (animTimer) clearTimeout(animTimer);
+  running = false;
+  buildGrid();
+  document.getElementById('st-steps').textContent = '—';
+  document.getElementById('st-visited').textContent = '—';
+  document.getElementById('progress-bar').style.width = '0%';
+  document.getElementById('solve-btn').disabled = false;
+}
+
+function setCellState(r, c, state) {
+  const el = document.getElementById(`cell-${r}-${c}`);
+  if (!el) return;
+  const ch = getMazeData().grid[r][c];
+  if (ch === 'S' || ch === 'E') return;
+  el.className = 'cell ' + state;
+  el.textContent = '';
+}
+
+function sleep(ms) { return new Promise(res => { animTimer = setTimeout(res, ms); }); }
+
+async function runSolver() {
+  if (running) return;
+  running = true;
+  document.getElementById('solve-btn').disabled = true;
+
+  resetView();
+  await sleep(80);
+  running = true;
+
+  const data = getMazeData();
+  const result = data[algo];
+  const visitedOrder = result.visitedOrder;
+  const path = result.path;
+  const total = visitedOrder.length;
+  const visitedClass = algo === 'bfs' ? 'visited-bfs' : 'visited-dfs';
+  const currentClass = algo === 'bfs' ? 'current-bfs' : 'current-dfs';
+  const pathClass    = algo === 'bfs' ? 'path-bfs' : 'path-dfs';
+  const bar = document.getElementById('progress-bar');
+  bar.style.background = algo === 'bfs' ? 'var(--accent)' : 'var(--accent2)';
+
+  let prevCell = null;
+  let actualVisited = 0;
+
+  for (let i = 0; i < visitedOrder.length; i++) {
+    if (!running) break;
+    const [r, c] = visitedOrder[i];
+    const ch = data.grid[r][c];
+
+    // Skip walls and special cells from being animated or counted
+    if (ch === '#') continue;
+
+    if (prevCell) {
+      const [pr, pc] = prevCell;
+      const prevEl = document.getElementById(`cell-${pr}-${pc}`);
+      if (prevEl && prevEl.className.includes('current')) {
+        setCellState(pr, pc, visitedClass);
+      }
+    }
+
+    const el = document.getElementById(`cell-${r}-${c}`);
+    if (el && ch !== 'S' && ch !== 'E') {
+      el.className = 'cell ' + currentClass;
+      el.textContent = '';
+    }
+
+    prevCell = [r, c];
+    actualVisited++;
+    document.getElementById('st-visited').textContent = actualVisited;
+    bar.style.width = Math.round((actualVisited / result.visitedCount) * 80) + '%';
+    await sleep(getDelay());
+  }
+
+  if (!running) return;
+
+  for (const [r, c] of path) {
+    if (!running) break;
+    setCellState(r, c, pathClass);
+    await sleep(getDelay() * 1.5);
+  }
+
+  bar.style.width = '100%';
+
+  if (running) {
+    document.getElementById('st-steps').textContent = result.steps;
+    document.getElementById('st-visited').textContent = result.visitedCount;
+    document.getElementById('solve-btn').disabled = false;
+  }
+
+  running = false;
+}
+
+function buildTabs() {
+  const tabs = document.getElementById('maze-tabs');
+  tabs.innerHTML = '';
+  CPP_OUTPUT.mazes.forEach((m, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'maze-tab' + (i === currentMazeIdx ? ' active' : '');
+    btn.textContent = m.name;
+    btn.onclick = () => {
+      currentMazeIdx = i;
+      document.querySelectorAll('.maze-tab').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      resetView();
+    };
+    tabs.appendChild(btn);
+  });
+}
+
+buildTabs();
+resetView();
+</script>
+</body>
+</html>
